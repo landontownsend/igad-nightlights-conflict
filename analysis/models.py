@@ -41,9 +41,14 @@ SEED = 735
 VIOLENCE = ["months_since_violence", "log_nearby_deaths_3m", "log_national_deaths_3m"]
 CONTROLS = ["log_population", "log_prewar_light", "clear_nights"]
 LIGHTS = ["light_change_3m", "light_change_6m", "sudden_drop", "months_declining"]
+# Light instability: how big the change was, in either direction. big_swing marks the
+# largest 10 percent of 3-month changes, with the cut-off set from the training rows only.
+INSTABILITY = ["abs_change_3m", "abs_change_6m", "big_swing"]
 VERSIONS = {
     "lights_only": LIGHTS,                              # the four light-change predictors alone
     "lights_plus_level": LIGHTS + ["log_prewar_light"], # plus how bright the place usually is
+    "instability": LIGHTS + INSTABILITY,                # lights alone, plus instability
+    "instability_plus_level": LIGHTS + INSTABILITY + ["log_prewar_light"],
     "lights_plus_controls": LIGHTS + CONTROLS,
     "baseline": VIOLENCE + CONTROLS,                    # past violence, for comparison
     "baseline_plus_lights": VIOLENCE + CONTROLS + LIGHTS,
@@ -66,6 +71,8 @@ def load():
     d["log_national_deaths_3m"] = np.log1p(d["national_deaths_3m"])
     d["log_population"] = np.log(d["population"])
     d["log_prewar_light"] = np.log1p(d["prewar_light"])
+    d["abs_change_3m"] = d["light_change_3m"].abs()
+    d["abs_change_6m"] = d["light_change_6m"].abs()
     d["t"] = d["year"] * 12 + d["month"] - 1          # month counter
 
     last_t = d["t"].max()
@@ -168,12 +175,19 @@ def bootstrap_gain(test, s_base, s_lights, y, n=1000):
 def main():
     OUT.mkdir(exist_ok=True)
     d = load()
-    metrics, gains, coefs, importance, preds = [], [], [], [], []
+    metrics, gains, coefs, importance, preds, cutoffs = [], [], [], [], [], {}
 
     for test_name, holdout in [("2022-2025", False), ("Sudan 2022-2025", True)]:
         for k in (3, 6):
             y = f"y{k}"
             train, test = split(d, k, holdout)
+            # The big-swing cut-off comes from the training rows only, then applies to both
+            cutoff = train["abs_change_3m"].quantile(0.90)
+            cutoffs[f"{test_name}, {k}-month"] = round(float(cutoff), 3)
+            train, test = train.copy(), test.copy()
+            for part in (train, test):
+                part["big_swing"] = np.where(part["abs_change_3m"].isna(), np.nan,
+                                             (part["abs_change_3m"] > cutoff).astype(float))
             print(f"\n== {test_name}, {k}-month window: train {len(train):,} rows "
                   f"({int(train[y].sum())} positive), test {len(test):,} ({int(test[y].sum())} positive)")
             scored = {}
@@ -195,24 +209,29 @@ def main():
                                                "locality_name": test["locality_name"].to_numpy(),
                                                "year": test["year"].to_numpy(), "month": test["month"].to_numpy(),
                                                "y": test[y].to_numpy(), "risk": s}))
-                if not holdout and version == "baseline_plus_lights":
+                if not holdout and version in ("baseline_plus_lights", "instability"):
                     lr = logit[-1]
-                    coefs.append(pd.DataFrame({"window": k, "feature": features, "coef_per_sd": lr.coef_[0],
+                    coefs.append(pd.DataFrame({"window": k, "version": version, "feature": features,
+                                               "coef_per_sd": lr.coef_[0],
                                                "odds_ratio_per_sd": np.exp(lr.coef_[0])}))
                     sv = shap.TreeExplainer(gbm).shap_values(test[features])
                     sv = sv[1] if isinstance(sv, list) else sv
-                    importance.append(pd.DataFrame({"window": k, "feature": features,
+                    importance.append(pd.DataFrame({"window": k, "version": version, "feature": features,
                                                     "mean_abs_shap": np.abs(sv).mean(axis=0)}))
-            for model_name in ("logistic", "gradient_boosting"):
-                g = bootstrap_gain(test, scored[(model_name, "baseline")],
-                                   scored[(model_name, "baseline_plus_lights")], y)
-                g.update(test=test_name, window=k, model=model_name)
-                gains.append(g)
-                print(f"   lights gain, {model_name}: {g['gain']:+.4f} PR-AUC "
-                      f"(95% interval {g['low']:+.4f} to {g['high']:+.4f}; above zero in {g['share_above_zero']:.0%})")
+            comparisons = [("instability over lights alone", "lights_only", "instability"),
+                           ("lights over past violence", "baseline", "baseline_plus_lights")]
+            for label, before, after in comparisons:
+                for model_name in ("logistic", "gradient_boosting"):
+                    g = bootstrap_gain(test, scored[(model_name, before)], scored[(model_name, after)], y)
+                    g.update(test=test_name, window=k, model=model_name, comparison=label)
+                    gains.append(g)
+                    print(f"   gain, {label}, {model_name}: {g['gain']:+.4f} PR-AUC "
+                          f"(95% interval {g['low']:+.4f} to {g['high']:+.4f}; above zero in {g['share_above_zero']:.0%})")
 
     pd.DataFrame(metrics).to_csv(OUT / "metrics.csv", index=False)
-    pd.DataFrame(gains).to_csv(OUT / "lights_gain.csv", index=False)
+    pd.DataFrame(gains).to_csv(OUT / "gains.csv", index=False)
+    with open(OUT / "big_swing_cutoffs.json", "w") as f:
+        json.dump(cutoffs, f, indent=2)
     pd.concat(coefs).to_csv(OUT / "coefficients.csv", index=False)
     pd.concat(importance).to_csv(OUT / "importance.csv", index=False)
     pd.concat(preds).to_parquet(OUT / "predictions.parquet", index=False)
