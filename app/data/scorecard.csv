@@ -1,0 +1,4 @@
+signal,roc_auc,recall_top10
+Night lights,0.604,0.168
+Lights + usual brightness,0.613,0.265
+Past violence (reference),0.847,0.53
