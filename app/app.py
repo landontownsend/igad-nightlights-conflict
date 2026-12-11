@@ -125,7 +125,7 @@ def district_map(values, stops, label, fmt, dots=None):
         layers.append(pdk.Layer("ScatterplotLayer", d, get_position=["lon", "lat"], get_radius=14000,
                                 radius_min_pixels=4, get_fill_color=[255, 90, 95, 240], get_line_color=[11, 18, 32],
                                 stroked=True, line_width_min_pixels=1, pickable=True))
-    deck = pdk.Deck(layers=layers, map_style=None, initial_view_state=pdk.ViewState(latitude=9.5, longitude=36.5, zoom=3.25),
+    deck = pdk.Deck(layers=layers, map_style=None, initial_view_state=pdk.ViewState(latitude=8.8, longitude=36.8, zoom=3.6),
                     tooltip={"html": "<b>{locality_name}</b> · {country}<br/>{label}",
                              "style": {"backgroundColor": "#141E31", "color": "#E9EDF3", "fontSize": "13px"}})
     st.pydeck_chart(deck, height=560)
@@ -267,13 +267,14 @@ else:
     lid = names.iloc[options.index(choice)]["locality_id"]
     s = lights[lights["locality_id"] == lid]
     fig = go.Figure()
-    fig.add_bar(x=s["date"], y=s["battle_deaths"], name="Battle deaths", marker_color="#E8590C", opacity=0.55, yaxis="y2")
+    fig.add_bar(x=s["date"], y=s["battle_deaths"].astype(float).fillna(0), name="Battle deaths", marker_color="#E8590C", opacity=0.55, yaxis="y2")
     fig.add_scatter(x=s["date"], y=s["usual"], name="Usual level", line=dict(color=MUTED, dash="dot"))
     fig.add_scatter(x=s["date"], y=s["light"], name="Night light", line=dict(color=AMBER, width=2.5))
     for d in s.loc[s["new_outbreak"] == 1, "date"]:
         fig.add_vline(x=d, line_color="#FF5A5F", line_dash="dash")
     fig.update_layout(yaxis=dict(title="Light (sum of lit pixels)"),
-                      yaxis2=dict(title="Battle deaths", overlaying="y", side="right", showgrid=False))
+                      yaxis2=dict(title="Battle deaths", overlaying="y", side="right", showgrid=False,
+                                  rangemode="tozero", tickmode="auto", nticks=6, tickformat=",d"))
     st.plotly_chart(style(fig, 400), use_container_width=True)
     st.caption("Night light each month against its usual level for that month (the median of the same month in the "
                "previous 3 years). Dashed red lines mark new outbreaks.")
