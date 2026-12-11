@@ -1,0 +1,4 @@
+size,outbreaks,median_damage_year1_pct,clearly_damaged,share_clearly_damaged
+25 to 99 deaths,93,10.317,6,0.065
+100 to 499 deaths,43,-25.684,12,0.279
+500 or more deaths,7,-60.785,5,0.714

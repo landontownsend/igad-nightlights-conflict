@@ -1,0 +1,18 @@
+{
+  "outbreaks_assessed": 143,
+  "comparison": "same-country localities with no battle deaths from 12 months before to 24 after",
+  "average_change_pct_12_months_before": 4.9,
+  "average_change_pct_24_months_after": -19.7,
+  "average_change_pct_24_months_after_95pct_interval": [
+    -30.9,
+    -8.2
+  ],
+  "median_damage_year1_pct": 2.0,
+  "placebo_year1_cutoff_pct": -53.7,
+  "clearly_damaged": 23,
+  "clearly_damaged_share": 0.161,
+  "clearly_damaged_share_expected_by_chance": 0.05,
+  "clearly_damaged_with_year2_observed": 18,
+  "still_clearly_damaged_in_year2": 13,
+  "median_year2_damage_pct_of_clearly_damaged": -87.4
+}
